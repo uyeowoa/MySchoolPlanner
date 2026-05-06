@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My School Planner</title>
+    <style>
+        :root {
+            --bg-color: #fdfaf5;
+            --card-bg: #ffffff;
+            --primary-color: #ff8a80;
+            --accent-color: #ffd180;
+            --text-color: #5d4037;
+            --border-color: #f3ece4;
+            --urgent-color: #ff5252;
+            --quote-bg: #fffbf0;
+        }
+
+        body {
+            font-family: 'Pretendard', -apple-system, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr 350px;
+            gap: 20px;
+        }
+
+        header { grid-column: 1 / -1; text-align: center; margin-bottom: 10px; }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: 16px;
+            box-shadow: 0 8px 24px rgba(93, 64, 55, 0.05);
+            padding: 24px;
+            border: 1px solid var(--border-color);
+        }
+
+        h2 { font-size: 1.1rem; margin-top: 0; display: flex; align-items: center; gap: 8px; }
+
+        /* 일정 요약 및 위젯 레이아웃 */
+        .summary-wrapper {
+            grid-column: 1 / -1;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .summary-card { background: linear-gradient(135deg, #fff9f0 0%, #fdfaf5 100%); }
+
+        /* 명언 & 노래 위젯 */
+        .widget-card { position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+        .mode-toggle { position: absolute; top: 15px; right: 15px; font-size: 0.8rem; }
+        .display-area { font-size: 1.05rem; font-style: italic; min-height: 60px; display: flex; align-items: center; }
+        .quote-mark { font-size: 2rem; color: var(--accent-color); opacity: 0.5; line-height: 0; }
+        
+        /* 시간표 & 과제 공통 */
+        .timetable-scroll { overflow-x: auto; }
+        table { width: 100%; border-collapse: separate; border-spacing: 4px; }
+        th { padding: 10px; background: #faf3ee; border-radius: 8px; font-weight: 600; font-size: 0.9rem; }
+        td { height: 45px; background: #fff; border: 1px solid #f9f4ef; border-radius: 8px; text-align: center; font-size: 0.8rem; cursor: pointer; }
+        .time-label { background: #fdfaf5; font-size: 0.7rem; color: #8d6e63; border: none; width: 90px; }
+
+        input { padding: 8px; border: 1px solid var(--border-color); border-radius: 8px; font-family: inherit; margin-bottom: 5px; }
+        .add-btn { background: var(--primary-color); color: white; border: none; padding: 10px; border-radius: 8px; cursor: pointer; font-weight: bold; width: 100%; }
+
+        .todo-list { list-style: none; padding: 0; }
+        .todo-item { display: flex; align-items: center; padding: 10px; background: #fdfdfd; border-radius: 10px; margin-bottom: 8px; border: 1px solid var(--border-color); font-size: 0.9rem; }
+        .todo-item.completed { opacity: 0.4; text-decoration: line-through; }
+        .todo-item.urgent { border-left: 4px solid var(--urgent-color); }
+        .delete-btn { margin-left: auto; background: none; border: none; color: #ccc; cursor: pointer; font-size: 1.1rem; }
+
+        .song-manager { margin-top: 15px; border-top: 1px solid var(--border-color); padding-top: 10px; }
+
+        @media (max-width: 850px) { .container, .summary-wrapper { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header><h1>🏫 Campus Planner</h1></header>
+
+    <div class="summary-wrapper">
+        <!-- 일정 요약 -->
+        <section class="card summary-card">
+            <h2>✨ 오늘의 일정 (<span id="current-day-text"></span>)</h2>
+            <div id="today-content">일정을 불러오는 중...</div>
+        </section>
+
+        <!-- 명언/노래 위젯 -->
+        <section class="card widget-card" id="widget-card">
+            <div class="mode-toggle">
+                <button onclick="setWidgetMode('quote')" id="btn-quote">💡 명언</button>
+                <button onclick="setWidgetMode('song')" id="btn-song">🎵 노래</button>
+            </div>
+            <div class="display-area">
+                <span class="quote-mark">“</span>
+                <span id="widget-display">마음의 여유를 가져보세요.</span>
+                <span class="quote-mark">”</span>
+            </div>
+        </section>
+    </div>
+
+    <!-- 시간표 -->
+    <section class="card">
+        <h2>📅 주간 시간표</h2>
+        <div class="timetable-scroll">
+            <table id="timetable">
+                <thead>
+                    <tr><th class="time-label">교시</th><th>월</th><th>화</th><th>수</th><th>목</th><th>금</th></tr>
+                </thead>
+                <tbody id="timetable-body"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- 과제 및 노래 관리 -->
+    <div style="display: flex; flex-direction: column; gap: 20px;">
+        <section class="card">
+            <h2>📝 과제 관리</h2>
+            <div style="display: flex; flex-direction: column; gap: 5px;">
+                <input type="text" id="task-name" placeholder="과목명">
+                <input type="text" id="task-content" placeholder="과제 내용">
+                <input type="date" id="task-deadline">
+                <button class="add-btn" onclick="addAssignment()">과제 추가</button>
+            </div>
+            <ul id="todo-list" class="todo-list"></ul>
+        </section>
+
+        <section class="card song-manager">
+            <h2>🎧 플레이리스트 관리</h2>
+            <div style="display: flex; flex-direction: column; gap: 5px;">
+                <input type="text" id="song-title" placeholder="노래 제목">
+                <input type="text" id="song-artist" placeholder="가수">
+                <button class="add-btn" style="background-color: var(--accent-color);" onclick="addSong()">노래 추가</button>
+            </div>
+            <p style="font-size: 0.75rem; color: #888;">* 추가된 노래 중 하나가 랜덤으로 표시됩니다.</p>
+        </section>
+    </div>
+</div>
+
+<script>
+    const days = ['월', '화', '수', '목', '금'];
+    const timeSlots = ["09:10", "10:10", "11:10", "12:10", "13:10", "14:10", "15:10", "16:10", "17:10", "18:10"];
+    
+    // 명언 데이터
+    const quotes = [
+        "시작이 반이다.", "오늘의 노력이 내일의 열매가 된다.", "천천히 가도 괜찮다, 멈추지만 않으면.", 
+        "당신은 생각보다 더 강한 사람이다.", "가장 빛나는 별은 가장 어두운 밤에 보인다."
+    ];
+
+    let timetableData = JSON.parse(localStorage.getItem('timetable')) || {};
+    let assignments = JSON.parse(localStorage.getItem('assignments')) || [];
+    let songList = JSON.parse(localStorage.getItem('songList')) || [{title: "Hype Boy", artist: "NewJeans"}];
+    let widgetMode = localStorage.getItem('widgetMode') || 'quote';
+
+    // 초기화
+    function init() {
+        initTimetable();
+        renderAssignments();
+        updateSummary();
+        renderWidget();
+    }
+
+    function initTimetable() {
+        const tbody = document.getElementById('timetable-body');
+        timeSlots.forEach((time, idx) => {
+            const row = document.createElement('tr');
+            row.innerHTML = `<td class="time-label">${idx + 1}교시<br>${time}</td>`;
+            days.forEach(day => {
+                const cellId = `${day}-${idx + 1}`;
+                const cell = document.createElement('td');
+                cell.id = cellId;
+                cell.innerText = timetableData[cellId] || "";
+                if(timetableData[cellId]) cell.style.backgroundColor = '#fff3e0';
+                cell.onclick = () => {
+                    const subject = prompt("수업 입력:", cell.innerText);
+                    if (subject !== null) {
+                        cell.innerText = subject;
+                        timetableData[cellId] = subject;
+                        cell.style.backgroundColor = subject ? '#fff3e0' : '#fff';
+                        save(); updateSummary();
+                    }
+                };
+                row.appendChild(cell);
+            });
+            tbody.appendChild(row);
+        });
+    }
+
+    // 위젯 기능 (명언/노래)
+    function setWidgetMode(mode) {
+        widgetMode = mode;
+        localStorage.setItem('widgetMode', mode);
+        renderWidget();
+    }
+
+    function renderWidget() {
+        const display = document.getElementById('widget-display');
+        document.getElementById('btn-quote').style.opacity = widgetMode === 'quote' ? '1' : '0.4';
+        document.getElementById('btn-song').style.opacity = widgetMode === 'song' ? '1' : '0.4';
+
+        if (widgetMode === 'quote') {
+            const randomQuote = quotes[Math.floor(Math.random() * quotes.length)];
+            display.innerText = randomQuote;
+        } else {
+            if (songList.length === 0) {
+                display.innerText = "등록된 노래가 없습니다.";
+            } else {
+                const randomSong = songList[Math.floor(Math.random() * songList.length)];
+                display.innerText = `${randomSong.title} - ${randomSong.artist}`;
+            }
+        }
+    }
+
+    function addSong() {
+        const title = document.getElementById('song-title').value;
+        const artist = document.getElementById('song-artist').value;
+        if(!title || !artist) return;
+        songList.push({title, artist});
+        save();
+        alert("노래가 추가되었습니다!");
+        document.getElementById('song-title').value = '';
+        document.getElementById('song-artist').value = '';
+        if(widgetMode === 'song') renderWidget();
+    }
+
+    // 과제 관리
+    function addAssignment() {
+        const name = document.getElementById('task-name').value;
+        const content = document.getElementById('task-content').value;
+        const deadline = document.getElementById('task-deadline').value;
+        if(!name || !content || !deadline) return;
+        assignments.push({ id: Date.now(), name, content, deadline, completed: false });
+        save(); renderAssignments(); updateSummary();
+        document.getElementById('task-name').value = ''; document.getElementById('task-content').value = '';
+    }
+
+    function renderAssignments() {
+        const list = document.getElementById('todo-list');
+        list.innerHTML = '';
+        const today = new Date();
+        assignments.sort((a,b) => new Date(a.deadline) - new Date(b.deadline)).forEach(task => {
+            const diff = (new Date(task.deadline) - today) / (1000 * 60 * 60 * 24);
+            const li = document.createElement('li');
+            li.className = `todo-item ${task.completed ? 'completed' : ''} ${diff <= 2 && !task.completed ? 'urgent' : ''}`;
+            li.innerHTML = `
+                <input type="checkbox" ${task.completed ? 'checked' : ''} onchange="toggleTask(${task.id})">
+                <div style="margin-left:10px">
+                    <b>[${task.name}]</b> ${task.content}<br>
+                    <small>마감: ${task.deadline} ${diff <= 2 && !task.completed ? '🔥' : ''}</small>
+                </div>
+                <button class="delete-btn" onclick="deleteTask(${task.id})">×</button>
+            `;
+            list.appendChild(li);
+        });
+    }
+
+    function toggleTask(id) { assignments = assignments.map(t => t.id === id ? {...t, completed: !t.completed} : t); save(); renderAssignments(); updateSummary(); }
+    function deleteTask(id) { assignments = assignments.filter(t => t.id !== id); save(); renderAssignments(); updateSummary(); }
+
+    function updateSummary() {
+        const now = new Date();
+        const dayMap = ['일', '월', '화', '수', '목', '금', '토'];
+        const currentDay = dayMap[now.getDay()];
+        document.getElementById('current-day-text').innerText = currentDay + '요일';
+        
+        let todayLessons = [];
+        for(let i=1; i<=10; i++) if(timetableData[`${currentDay}-${i}`]) todayLessons.push(timetableData[`${currentDay}-${i}`]);
+        const todoCount = assignments.filter(t => !t.completed).length;
+        
+        document.getElementById('today-content').innerHTML = 
+            (currentDay === '일' || currentDay === '토') ? "꿀같은 주말! 재충전의 시간 보내세요. 🍹" :
+            `오늘 예정된 수업은 <b>${todayLessons.length}개</b>이며,<br>남은 과제는 <b>${todoCount}개</b>입니다. 화이팅!`;
+    }
+
+    function save() {
+        localStorage.setItem('timetable', JSON.stringify(timetableData));
+        localStorage.setItem('assignments', JSON.stringify(assignments));
+        localStorage.setItem('songList', JSON.stringify(songList));
+    }
+
+    init();
+</script>
+</body>
+</html>
